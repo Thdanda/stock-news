@@ -1,0 +1,16 @@
+{
+  "rss": [
+    {"name": "Economic Times", "region": "India",  "url": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms"},
+    {"name": "Mint",           "region": "India",  "url": "https://www.livemint.com/rss/markets"},
+    {"name": "CNBC Top News",  "region": "US",     "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html"},
+    {"name": "CNBC Finance",   "region": "US",     "url": "https://www.cnbc.com/id/10000664/device/rss/rss.html"},
+    {"name": "CNBC Earnings",  "region": "US",     "url": "https://www.cnbc.com/id/15839135/device/rss/rss.html"},
+    {"name": "MarketWatch",    "region": "US",     "url": "https://feeds.marketwatch.com/marketwatch/topstories"},
+    {"name": "Investing.com",  "region": "Global", "url": "https://www.investing.com/rss/news_25.rss"}
+  ],
+  "gdelt": {
+    "name": "GDELT",
+    "region": "Global",
+    "query": "(\"stock market\" OR \"stock exchange\" OR \"shares rose\" OR \"shares fell\") sourcelang:english"
+  }
+}
