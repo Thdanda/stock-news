@@ -1,9 +1,13 @@
 """Collect market headlines from RSS feeds and GDELT. Standard library only."""
 import argparse, hashlib, html, json, re, sys, time
-import urllib.parse, urllib.request
+import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from html.parser import HTMLParser
+from urllib.robotparser import RobotFileParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -106,6 +110,64 @@ def save(items):
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
     return added
 
+class Description(HTMLParser):
+    """Reads the description a page publishes for link previews."""
+    def __init__(self):
+        super().__init__()
+        self.found = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "meta":
+            a = dict(attrs)
+            key = (a.get("property") or a.get("name") or "").lower()
+            if key in ("og:description", "description", "twitter:description"):
+                self.found.setdefault(key, a.get("content") or "")
+
+@lru_cache(maxsize=None)
+def robots(site):
+    rules = RobotFileParser()
+    try:
+        rules.parse(get(site + "/robots.txt").decode("utf-8", "replace").splitlines())
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            rules.disallow_all = True
+        else:
+            rules.allow_all = True
+    except Exception:
+        rules.disallow_all = True
+    return rules
+
+def describe(x):
+    try:
+        u = urllib.parse.urlsplit(x["link"])
+        if not robots(f"{u.scheme}://{u.netloc}").can_fetch(UA, x["link"]):
+            return ""
+        page = Description()
+        page.feed(get(x["link"])[:400_000].decode("utf-8", "replace"))
+        for key in ("og:description", "description", "twitter:description"):
+            text = clean(page.found.get(key), 300)
+            if len(text) >= 40 and text.lower() != x["title"].lower():
+                return text
+    except Exception:
+        pass
+    return ""
+
+def enrich(limit=150):
+    """Fill missing summaries, newest first. Each story is tried only once."""
+    for f in sorted(ARCHIVE.glob("*.jsonl"), reverse=True):
+        if limit <= 0:
+            break
+        rows = read_day(f.stem)
+        todo = [x for x in reversed(rows) if not x["summary"] and not x.get("tried")][:limit]
+        if not todo:
+            continue
+        with ThreadPoolExecutor(8) as pool:
+            for x, text in zip(todo, pool.map(describe, todo)):
+                x["summary"], x["tried"] = text, True
+        limit -= len(todo)
+        f.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows),
+                     encoding="utf-8")
+
 def build(status):
     """Create the folder that GitHub Pages publishes."""
     (OUT / "data").mkdir(parents=True, exist_ok=True)
@@ -157,6 +219,7 @@ def main():
                 enddatetime=f"{start:%Y%m%d}235959"))
 
     print("added", save(items), "| sources:", status)
+    enrich()
     build(status)
     if all(v == "failed" for v in status.values()):
         sys.exit("Every source failed")
