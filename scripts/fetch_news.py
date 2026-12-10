@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from html.parser import HTMLParser
 from urllib.robotparser import RobotFileParser
+import shutil
+import photos
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -171,6 +173,8 @@ def enrich(limit=150):
 def build(status):
     """Create the folder that GitHub Pages publishes."""
     (OUT / "data").mkdir(parents=True, exist_ok=True)
+    lib = photos.library()
+    shutil.copytree(photos.FOLDER, OUT / "data" / "photos", dirs_exist_ok=True)
     days = sorted((f.stem for f in ARCHIVE.glob("*.jsonl")), reverse=True)
     newest = lambda xs: sorted(xs, key=lambda x: x["published"], reverse=True)
     latest = []
@@ -179,8 +183,8 @@ def build(status):
         if len(latest) >= 500:
             break
     for day in days:
-        dump(f"data/{day}.json", newest(read_day(day)))
-    dump("data/latest.json", latest[:500])
+        dump(f"data/{day}.json", photos.decorate(newest(read_day(day)), lib))
+    dump("data/latest.json", photos.decorate(latest[:500], lib))
     dump("data/index.json", {"updated": datetime.now(IST).isoformat(timespec="seconds"),
                              "days": days, "sources": status})
     (OUT / "index.html").write_bytes((ROOT / "site" / "index.html").read_bytes())
