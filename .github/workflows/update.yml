@@ -1,0 +1,52 @@
+name: Update market news
+
+on:
+  schedule:
+    - cron: "3-58/5 * * * *"   # about every 5 minutes (GitHub may delay it)
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "Days of old news to collect (0-90)"
+        default: "0"
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: market-news
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Collect news
+        env:
+          BACKFILL: ${{ inputs.backfill_days || '0' }}
+        run: python scripts/fetch_news.py --backfill "$BACKFILL"
+      - name: Save archive
+        run: |
+          git config user.name "news-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if ! git diff --cached --quiet; then
+            git commit -m "news update"
+            git pull --rebase
+            git push
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5
