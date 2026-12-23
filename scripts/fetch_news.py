@@ -187,7 +187,6 @@ def build(status):
     dump("data/latest.json", photos.decorate(latest[:500], lib))
     dump("data/index.json", {"updated": datetime.now(IST).isoformat(timespec="seconds"),
                              "days": days, "sources": status})
-    (OUT / "index.html").write_bytes((ROOT / "site" / "index.html").read_bytes())
 
 def dump(name, obj):
     (OUT / name).write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
